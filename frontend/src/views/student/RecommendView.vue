@@ -10,68 +10,37 @@ const summary = ref('')
 const useStream = ref(true)
 const error = ref('')
 const cached = ref(false)
-const phase = ref<'idle' | 'loading' | 'streaming' | 'done'>('idle')
-
-// 流式文本拆分
+const phase = ref<'idle' | 'loading' | 'streaming' | 'fetching_json' | 'done'>('idle')
 const streamSummary = ref('')
-const streamJsonRaw = ref('')
 
 async function fetchRecommendation() {
   error.value = ''
   recommendations.value = []
   summary.value = ''
   streamSummary.value = ''
-  streamJsonRaw.value = ''
 
   if (useStream.value) {
     phase.value = 'loading'
-    // 短暂显示加载动画后开始流式
-    setTimeout(() => { if (phase.value === 'loading') phase.value = 'streaming' }, 500)
-
-    let fullText = ''
-    let jsonStarted = false
 
     try {
       await recommendApi.streamFetch(
         auth.token,
+        // onText: summary 逐字推送
         (chunk) => {
           phase.value = 'streaming'
-          fullText += chunk
-
-          // 分离 summary 和 JSON
-          if (fullText.includes('===JSON_START===')) {
-            jsonStarted = true
-            streamSummary.value = fullText.split('===JSON_START===')[0].trim()
-            const afterStart = fullText.split('===JSON_START===')[1] || ''
-            streamJsonRaw.value = afterStart.replace('===JSON_END===', '').trim()
-          } else if (!jsonStarted) {
-            streamSummary.value = fullText
-          }
+          streamSummary.value += chunk
         },
+        // onResult: 后端返回结构化 JSON 推荐
+        (items) => {
+          recommendations.value = items
+          summary.value = streamSummary.value
+        },
+        // onDone
         () => {
-          // 完成：解析 JSON
-          try {
-            let jsonStr = ''
-            if (fullText.includes('===JSON_START===') && fullText.includes('===JSON_END===')) {
-              jsonStr = fullText.split('===JSON_START===')[1].split('===JSON_END===')[0].trim()
-            } else {
-              // 兜底
-              const start = fullText.indexOf('[')
-              const end = fullText.lastIndexOf(']')
-              if (start >= 0 && end > start) {
-                jsonStr = fullText.substring(start, end + 1)
-              }
-            }
-            if (jsonStr) {
-              recommendations.value = JSON.parse(jsonStr)
-            }
-            summary.value = streamSummary.value
-          } catch {
-            // 解析失败，保持 summary 展示
-            summary.value = streamSummary.value || fullText
-          }
+          summary.value = streamSummary.value
           phase.value = 'done'
         },
+        // onError
         (err) => { error.value = err; phase.value = 'idle' },
       )
     } catch (e: any) {

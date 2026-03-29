@@ -1,5 +1,5 @@
 import api from '.'
-import type { RecommendResponse } from '../types'
+import type { RecommendResponse, RecommendItem } from '../types'
 
 export const recommendApi = {
   get() {
@@ -8,7 +8,8 @@ export const recommendApi = {
 
   async streamFetch(
     token: string,
-    onChunk: (text: string) => void,
+    onText: (text: string) => void,
+    onResult: (items: RecommendItem[]) => void,
     onDone: () => void,
     onError: (err: string) => void,
   ) {
@@ -50,7 +51,18 @@ export const recommendApi = {
             onError(data.slice(8))
             return
           }
-          onChunk(data)
+          if (data.startsWith('[RESULT]')) {
+            // 结构化 JSON 推荐结果
+            try {
+              const items = JSON.parse(data.slice(8))
+              onResult(items)
+            } catch {
+              onError('推荐结果解析失败')
+            }
+            continue
+          }
+          // 普通文本：summary 逐字推送
+          onText(data)
         }
       }
     }

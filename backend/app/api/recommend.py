@@ -63,8 +63,13 @@ async def recommend_stream(
 
     async def event_generator():
         try:
-            async for chunk in get_recommendation_stream(db, current_user):
-                yield f"data: {chunk}\n\n"
+            async for msg_type, content in get_recommendation_stream(db, current_user):
+                if msg_type == "text":
+                    # 流式文本：逐字推送 summary
+                    yield f"data: {content}\n\n"
+                elif msg_type == "json":
+                    # 结构化数据：一次性推送 JSON 推荐结果
+                    yield f"data: [RESULT]{content}\n\n"
             yield "data: [DONE]\n\n"
         except ValueError as e:
             yield f"data: [ERROR] {str(e)}\n\n"

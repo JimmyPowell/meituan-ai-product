@@ -21,19 +21,14 @@ SYSTEM_PROMPT = """你是一个高校社团推荐助手。根据学生的兴趣�
 3. 如果招新中的社团不足5个，就推荐所有可推荐的社团
 4. summary 是一段面向学生的整体推荐总结（3-5句话），用第二人称"你"，语气亲切自然"""
 
-# 流式：让 LLM 先输出自然语言总结，再输出 JSON
-STREAM_SYSTEM_PROMPT = """你是一个高校社团推荐助手。根据学生的兴趣标签和自我描述，推荐最匹配的社团。
+# 流式第一步：只输出自然语言总结
+STREAM_SUMMARY_PROMPT = """你是一个高校社团推荐助手。根据学生的兴趣标签、自我描述和可选社团列表，用3-5句话向学生推荐适合的社团方向。
 
-请严格按照以下格式输出（不要添加任何多余内容）：
-
-第一部分：用2-3句话，以亲切自然的语气向学生总结推荐理由（用第二人称"你"）。
-然后输出一个空行。
-然后输出 ===JSON_START===
-然后输出纯 JSON 数组（不要用 markdown 代码块包裹）。
-最后输出 ===JSON_END===
-
-JSON 数组中每个对象包含：club_id(int)、club_name(str)、match_score(0-100)、reason(str)、tags(list[str])
-按 match_score 降序排列，最多推荐5个。"""
+要求：
+- 用第二人称"你"，语气亲切自然
+- 提及2-3个你认为最匹配的社团名称
+- 简要说明为什么这些社团适合该学生
+- 不要输出 JSON、列表或结构化数据，只输出自然语言段落"""
 
 USER_PROMPT_TEMPLATE = """## 学生画像
 - 兴趣标签：{user_tags}
@@ -171,60 +166,58 @@ async def get_recommendation(db: AsyncSession, user: User) -> tuple[dict, bool]:
 
 
 async def get_recommendation_stream(db: AsyncSession, user: User):
-    """流式 AI 推荐，先输出自然语言总结，再输出 JSON"""
-    _, user_prompt = await _get_user_context(db, user)
+    """流式推荐：两步走
+    1. 流式输出自然语言 summary（用户可见）
+    2. 非流式调用 structured output 获取 JSON 推荐（用户不可见，最后一次性返回）
+    """
+    user_tags_list, user_prompt = await _get_user_context(db, user)
 
     client = AsyncOpenAI(base_url=settings.PPIO_BASE_URL, api_key=settings.PPIO_API_KEY)
+
+    # 第一步：流式输出 summary
     stream = await client.chat.completions.create(
         model=settings.PPIO_MODEL,
         messages=[
-            {"role": "system", "content": STREAM_SYSTEM_PROMPT},
+            {"role": "system", "content": STREAM_SUMMARY_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        temperature=0.7,
+        max_tokens=500,
+        stream=True,
+    )
+
+    summary_text = ""
+    async for chunk in stream:
+        if chunk.choices and chunk.choices[0].delta.content:
+            delta = chunk.choices[0].delta.content
+            summary_text += delta
+            yield ("text", delta)
+
+    # 第二步：非流式获取结构化 JSON 推荐
+    response = await client.chat.completions.create(
+        model=settings.PPIO_MODEL,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_prompt},
         ],
         temperature=0.7,
         max_tokens=2000,
-        stream=True,
+        response_format=RECOMMEND_SCHEMA,
     )
 
-    full_content = ""
-    async for chunk in stream:
-        if chunk.choices and chunk.choices[0].delta.content:
-            delta = chunk.choices[0].delta.content
-            full_content += delta
-            yield delta
+    content = response.choices[0].message.content.strip()
+    result = json.loads(content)
+    recommendations = result.get("recommendations", [])
 
-    # 流式完成后写缓存
+    # 发送结构化结果
+    yield ("json", json.dumps(recommendations, ensure_ascii=False))
+
+    # 写缓存
     try:
-        if "===JSON_START===" in full_content and "===JSON_END===" in full_content:
-            json_str = full_content.split("===JSON_START===")[1].split("===JSON_END===")[0].strip()
-        else:
-            # 兜底：尝试提取 JSON 数组
-            json_str = full_content.strip()
-            if "```" in json_str:
-                lines = json_str.split("\n")
-                json_lines = []
-                in_code = False
-                for line in lines:
-                    if line.startswith("```"):
-                        in_code = not in_code
-                        continue
-                    if in_code:
-                        json_lines.append(line)
-                json_str = "\n".join(json_lines)
-            # 尝试找到 JSON 数组
-            start = json_str.find("[")
-            end = json_str.rfind("]")
-            if start >= 0 and end > start:
-                json_str = json_str[start:end + 1]
-
-        recommendations = json.loads(json_str)
         tag_result = await db.execute(select(UserTag.tag).where(UserTag.user_id == user.id))
         user_tags = [row[0] for row in tag_result.all()]
         current_hash = _compute_hash(user_tags, user.bio)
-
-        # 将 summary + recommendations 合并存缓存
-        summary = full_content.split("===JSON_START===")[0].strip() if "===JSON_START===" in full_content else ""
-        cache_data = {"summary": summary, "recommendations": recommendations}
+        cache_data = {"summary": summary_text.strip(), "recommendations": recommendations}
 
         cache_result = await db.execute(
             select(RecommendCache).where(RecommendCache.user_id == user.id)
@@ -241,7 +234,7 @@ async def get_recommendation_stream(db: AsyncSession, user: User):
                 user_tags_hash=current_hash,
             ))
         await db.commit()
-    except (json.JSONDecodeError, Exception):
+    except Exception:
         pass
 
 
