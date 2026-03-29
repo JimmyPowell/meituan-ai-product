@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# 虚拟环境
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# 环境变量（含敏感信息）
+backend/.env
+
+# 数据库文件
+backend/data/
+data/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Docker
+.docker/
+
+# 日志
+*.log
+
+# 临时文件
+.workflow/
+.scratchpad/
