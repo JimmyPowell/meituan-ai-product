@@ -3,8 +3,8 @@ services:
     build:
       context: .
       dockerfile: docker/backend/Dockerfile
-    ports:
-      - "8000:8000"
+    expose:
+      - "8000"  # 仅 Docker 内部网络可访问，不暴露到宿主机
     volumes:
       - ./data:/app/data
     env_file:
@@ -16,7 +16,7 @@ services:
       context: .
       dockerfile: docker/frontend/Dockerfile
     ports:
-      - "80:80"
+      - "23080:80"  # 宿主机 23080 → 容器内 Nginx 80
     depends_on:
       - backend
     restart: unless-stopped
