@@ -10,5 +10,6 @@ class RecommendItem(BaseModel):
 
 
 class RecommendResponse(BaseModel):
+    summary: str = ""
     recommendations: list[RecommendItem]
     cached: bool = False

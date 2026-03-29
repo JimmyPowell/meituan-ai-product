@@ -2,10 +2,12 @@
 import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { clubApi } from '../../api/club'
+import { useAuthStore } from '../../stores/auth'
 import type { Club } from '../../types'
 import { recruitmentStatusMap, formatDate } from '../../utils'
 
 const route = useRoute()
+const auth = useAuthStore()
 const club = ref<Club | null>(null)
 const loading = ref(true)
 
@@ -75,10 +77,15 @@ onMounted(async () => {
         </div>
 
         <router-link
-          v-if="club.recruitment_status === 'open'"
+          v-if="club.recruitment_status === 'open' && auth.isLoggedIn"
           :to="`/club/${club.id}/apply`"
           class="block w-full text-center py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition no-underline"
         >立即报名</router-link>
+        <router-link
+          v-else-if="club.recruitment_status === 'open' && !auth.isLoggedIn"
+          to="/login"
+          class="block w-full text-center py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition no-underline"
+        >登录后报名</router-link>
         <div v-else class="text-center py-3 bg-gray-100 text-gray-500 rounded-lg">该社团暂未开放招新</div>
       </div>
     </div>

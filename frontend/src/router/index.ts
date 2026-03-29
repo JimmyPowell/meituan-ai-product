@@ -21,13 +21,11 @@ const router = createRouter({
       path: '/',
       name: 'Home',
       component: () => import('../views/student/HomeView.vue'),
-      meta: { auth: true },
     },
     {
       path: '/club/:id',
       name: 'ClubDetail',
       component: () => import('../views/student/ClubDetailView.vue'),
-      meta: { auth: true },
     },
     {
       path: '/recommend',

@@ -18,7 +18,6 @@ async def list_clubs(
     tag: str | None = Query(None, description="标签筛选"),
     page: int = Query(1, ge=1),
     page_size: int = Query(12, ge=1, le=50),
-    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     items, total = await get_clubs(
@@ -36,7 +35,6 @@ async def list_clubs(
 @router.get("/{club_id}", response_model=ClubResponse)
 async def get_club(
     club_id: int,
-    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     club = await get_club_by_id(db, club_id)

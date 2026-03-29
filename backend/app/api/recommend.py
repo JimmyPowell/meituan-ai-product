@@ -16,16 +16,24 @@ async def recommend(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """非流式推荐：返回完整 JSON 结果"""
+    """非流式推荐：返回完整 JSON 结果（含 AI 总结文本）"""
     try:
-        results, cached = await get_recommendation(db, current_user)
+        result, cached = await get_recommendation(db, current_user)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"AI 推荐服务异常：{str(e)}")
 
+    # result 可能是新格式 {summary, recommendations} 或旧格式 [...]
+    if isinstance(result, dict):
+        summary = result.get("summary", "")
+        items = result.get("recommendations", [])
+    else:
+        summary = ""
+        items = result
+
     recommendations = []
-    for item in results:
+    for item in items:
         recommendations.append(RecommendItem(
             club_id=item.get("club_id", 0),
             club_name=item.get("club_name", ""),
@@ -34,7 +42,7 @@ async def recommend(
             tags=item.get("tags", []),
         ))
 
-    return RecommendResponse(recommendations=recommendations, cached=cached)
+    return RecommendResponse(summary=summary, recommendations=recommendations, cached=cached)
 
 
 @router.post("/stream")
@@ -44,7 +52,6 @@ async def recommend_stream(
 ):
     """流式推荐：SSE 方式逐字输出 LLM 响应"""
     try:
-        # 预检查：用户画像是否完整
         from sqlalchemy import select
         from app.models.user_tag import UserTag
         tag_result = await db.execute(select(UserTag.tag).where(UserTag.user_id == current_user.id))

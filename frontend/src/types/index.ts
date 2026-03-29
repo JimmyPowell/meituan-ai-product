@@ -88,6 +88,7 @@ export interface RecommendItem {
 }
 
 export interface RecommendResponse {
+  summary: string
   recommendations: RecommendItem[]
   cached: boolean
 }

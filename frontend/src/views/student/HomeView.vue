@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted, watch } from 'vue'
 import { clubApi } from '../../api/club'
+import { useAuthStore } from '../../stores/auth'
 import type { Club } from '../../types'
 import { categories, recruitmentStatusMap } from '../../utils'
+
+const auth = useAuthStore()
 
 const clubs = ref<Club[]>([])
 const total = ref(0)
@@ -41,9 +44,9 @@ function handleSearch() { page.value = 1; fetchClubs() }
     <div class="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl p-8 mb-6 text-white">
       <h1 class="text-3xl font-bold mb-2">发现你的社团</h1>
       <p class="text-indigo-100 mb-4">浏览校内所有社团，或让 AI 为你智能推荐</p>
-      <router-link to="/recommend"
+      <router-link :to="auth.isLoggedIn ? '/recommend' : '/login'"
         class="inline-flex items-center gap-2 bg-white text-indigo-600 px-5 py-2.5 rounded-lg font-medium hover:bg-indigo-50 transition no-underline">
-        ✨ AI 帮我推荐
+        ✨ {{ auth.isLoggedIn ? 'AI 帮我推荐' : '登录后获取 AI 推荐' }}
       </router-link>
     </div>
 
