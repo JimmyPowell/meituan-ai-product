@@ -6,12 +6,26 @@ import { statusMap, formatDate } from '../../utils'
 
 const applications = ref<Application[]>([])
 const loading = ref(true)
+const withdrawingId = ref<number | null>(null)
 
-onMounted(async () => {
+async function fetchApplications() {
   const { data } = await applicationApi.myList()
   applications.value = data
   loading.value = false
-})
+}
+
+async function handleWithdraw(app: Application) {
+  if (!confirm(`确定撤销对「${app.club_name}」的报名吗？`)) return
+  withdrawingId.value = app.id
+  try {
+    await applicationApi.withdraw(app.id)
+    applications.value = applications.value.filter(a => a.id !== app.id)
+  } finally {
+    withdrawingId.value = null
+  }
+}
+
+onMounted(fetchApplications)
 </script>
 
 <template>
@@ -31,9 +45,19 @@ onMounted(async () => {
             <h3 class="font-semibold text-gray-900">{{ app.club_name }}</h3>
             <p class="text-sm text-gray-500">{{ formatDate(app.created_at) }}</p>
           </div>
-          <span :class="['text-xs px-3 py-1 rounded-full font-medium', statusMap[app.status]?.color]">
-            {{ statusMap[app.status]?.label || app.status }}
-          </span>
+          <div class="flex items-center gap-3">
+            <span :class="['text-xs px-3 py-1 rounded-full font-medium', statusMap[app.status]?.color]">
+              {{ statusMap[app.status]?.label || app.status }}
+            </span>
+            <button
+              v-if="app.status === 'pending'"
+              @click="handleWithdraw(app)"
+              :disabled="withdrawingId === app.id"
+              class="text-xs px-3 py-1 rounded-full border border-red-200 text-red-500 hover:bg-red-50 hover:border-red-300 transition cursor-pointer disabled:opacity-50"
+            >
+              {{ withdrawingId === app.id ? '撤销中...' : '撤销报名' }}
+            </button>
+          </div>
         </div>
 
         <!-- 面试信息 -->

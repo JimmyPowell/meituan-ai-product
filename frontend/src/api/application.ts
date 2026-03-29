@@ -10,6 +10,10 @@ export const applicationApi = {
     return api.get<Application[]>('/applications/my')
   },
 
+  withdraw(id: number) {
+    return api.delete(`/applications/${id}`)
+  },
+
   clubList(clubId: number, status?: string) {
     return api.get<{ items: Application[]; total: number }>(`/applications/club/${clubId}`, {
       params: status ? { status } : undefined,

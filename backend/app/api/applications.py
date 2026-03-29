@@ -9,7 +9,7 @@ from app.schemas.application import (
     AdmissionDecision, ApplicationResponse, ApplicationListResponse,
 )
 from app.services.application_service import (
-    create_application, get_user_applications, get_club_applications,
+    create_application, withdraw_application, get_user_applications, get_club_applications,
     get_application_by_id, review_application,
     send_interview_notification, make_admission_decision,
 )
@@ -48,6 +48,19 @@ async def my_applications(
 ):
     apps = await get_user_applications(db, current_user.id)
     return [_app_to_response(a) for a in apps]
+
+
+@router.delete("/{app_id}")
+async def withdraw(
+    app_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await withdraw_application(db, app_id, current_user.id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"message": "报名已撤销"}
 
 
 @router.get("/club/{club_id}", response_model=ApplicationListResponse)

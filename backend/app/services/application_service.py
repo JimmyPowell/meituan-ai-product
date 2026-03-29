@@ -69,6 +69,40 @@ async def create_application(
     return application
 
 
+async def withdraw_application(db: AsyncSession, app_id: int, user_id: int) -> Application:
+    """撤销报名（仅 pending 状态可撤销）"""
+    result = await db.execute(
+        select(Application).where(Application.id == app_id, Application.user_id == user_id)
+    )
+    application = result.scalar_one_or_none()
+    if not application:
+        raise ValueError("申请不存在")
+    if application.status != "pending":
+        raise ValueError("只有待审核状态的申请可以撤销")
+
+    # 获取社团名
+    club_result = await db.execute(select(Club.name).where(Club.id == application.club_id))
+    club_name = club_result.scalar_one()
+
+    await db.delete(application)
+    await db.commit()
+
+    # 通知组织者
+    club_result2 = await db.execute(select(Club).where(Club.id == application.club_id))
+    club = club_result2.scalar_one_or_none()
+    if club and club.organizer_id:
+        user_result = await db.execute(select(User.name).where(User.id == user_id))
+        user_name = user_result.scalar_one()
+        await create_notification(
+            db, club.organizer_id,
+            title="报名已撤销",
+            content=f"学生「{user_name}」撤销了对「{club_name}」的报名申请。",
+            type="application_withdrawn",
+        )
+
+    return application
+
+
 async def get_user_applications(
     db: AsyncSession, user_id: int
 ) -> list[Application]:
